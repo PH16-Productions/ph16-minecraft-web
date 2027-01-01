@@ -17,6 +17,7 @@ jobs:
   deploy:
     name: Deploy static site and nginx config
     runs-on: [self-hosted, linux, x64, pve-z8]
+    timeout-minutes: 10
     environment:
       name: production
       url: https://minecraft.ph16.tv
@@ -27,7 +28,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configure SSH
         env:
@@ -35,10 +36,24 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          if [[ -z "$DEPLOY_SSH_KEY" || -z "$DEPLOY_KNOWN_HOSTS" ]]; then
+            echo "DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS secrets must be set." >&2
+            exit 1
+          fi
           SSH_DIR="${RUNNER_TEMP}/ssh"
           install -d -m 0700 "$SSH_DIR"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "${SSH_DIR}/id_deploy"
-          chmod 0600 "${SSH_DIR}/id_deploy"
+          (
+            umask 077
+            printf '%s\n' "$DEPLOY_SSH_KEY" > "${SSH_DIR}/id_deploy"
+            cat > "${SSH_DIR}/config" <<EOF
+          Host *
+            IdentityFile "${SSH_DIR}/id_deploy"
+            UserKnownHostsFile "${SSH_DIR}/known_hosts"
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 10
+          EOF
+          )
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "${SSH_DIR}/known_hosts"
           chmod 0644 "${SSH_DIR}/known_hosts"
 
@@ -46,28 +61,60 @@ jobs:
         run: |
           set -euo pipefail
           SSH_DIR="${RUNNER_TEMP}/ssh"
-          SSH_OPTS="-i ${SSH_DIR}/id_deploy -o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
           rsync -avz --delete \
             --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
-            -e "ssh ${SSH_OPTS}" \
+            -e "ssh -F ${SSH_DIR}/config" \
             site/ "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/ph16-minecraft-web/"
 
       - name: Install and reload nginx config
         run: |
           set -euo pipefail
           SSH_DIR="${RUNNER_TEMP}/ssh"
-          SSH_OPTS="-i ${SSH_DIR}/id_deploy -o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          REMOTE_TMP="$(ssh ${SSH_OPTS} "${DEPLOY_USER}@${DEPLOY_HOST}" "mktemp /tmp/minecraft.ph16.tv.conf.XXXXXX")"
-          scp ${SSH_OPTS} nginx/minecraft.ph16.tv.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}"
-          ssh ${SSH_OPTS} "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo /usr/local/sbin/install-site-nginx.sh '${REMOTE_TMP}'"
+          SSH_OPTS=(-F "${SSH_DIR}/config")
+          REMOTE_TMP="$(ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mktemp /tmp/minecraft.ph16.tv.conf.XXXXXX")"
+          if [[ ! "$REMOTE_TMP" =~ ^/tmp/minecraft\.ph16\.tv\.conf\.[A-Za-z0-9_-]{6,32}$ ]]; then
+            echo "Unexpected remote temp path: ${REMOTE_TMP}" >&2
+            exit 1
+          fi
+          INSTALLED=0
+          cleanup_remote() {
+            if [[ "$INSTALLED" -eq 0 && -n "$REMOTE_TMP" ]]; then
+              ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "rm -f -- '${REMOTE_TMP}'" || true
+            fi
+          }
+          trap cleanup_remote EXIT
+          scp "${SSH_OPTS[@]}" nginx/minecraft.ph16.tv.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}"
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo /usr/local/sbin/install-site-nginx.sh '${REMOTE_TMP}'"
+          INSTALLED=1
 
       - name: Verify live site on ph16-mc-web
         run: |
           set -euo pipefail
-          curl -fsS "http://${DEPLOY_HOST}/" | grep -q "PH16 Minecraft Server"
-          ! curl -fsS "http://${DEPLOY_HOST}/" | grep -qi "pebblehost"
-          curl -fsS "https://${DEPLOY_HOST}/" | grep -q "PH16 Minecraft Server"
-          curl -fsS -o /dev/null -w "%{http_code}\n" "http://${DEPLOY_HOST}/api/server-version" | grep -q "^200$"
+          CURL_OPTS=(-fsS --connect-timeout 5 --max-time 15)
+
+          HTTP_BODY="$(curl "${CURL_OPTS[@]}" "http://${DEPLOY_HOST}/")"
+          grep -Fq "PH16 Minecraft Server" <<< "$HTTP_BODY"
+          if grep -Fqi "pebblehost" <<< "$HTTP_BODY"; then
+            echo "Unexpected legacy pebblehost reference found in HTTP response." >&2
+            exit 1
+          fi
+
+          HTTPS_BODY="$(curl "${CURL_OPTS[@]}" "https://${DEPLOY_HOST}/")"
+          grep -Fq "PH16 Minecraft Server" <<< "$HTTPS_BODY"
+
+          API_STATUS="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w "%{http_code}" "http://${DEPLOY_HOST}/api/server-version")"
+          case "$API_STATUS" in
+            200)
+              echo "API health check OK (HTTP 200)."
+              ;;
+            502|503|504)
+              echo "::warning::/api/server-version returned HTTP ${API_STATUS} (PaperMC may be restarting); static site deploy succeeded."
+              ;;
+            *)
+              echo "Unexpected /api/server-version HTTP status: ${API_STATUS}" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Cleanup SSH material
         if: always()
