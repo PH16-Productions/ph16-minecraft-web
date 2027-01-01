@@ -1,0 +1,73 @@
+name: Deploy to ph16-mc-web
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy static site and nginx config
+    runs-on: [self-hosted, linux, x64, pve-z8]
+    environment:
+      name: production
+      url: https://minecraft.ph16.tv
+
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST || 'ph16-mc-web.local.englard.net' }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'deploy' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          install -d -m 0700 "$SSH_DIR"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "${SSH_DIR}/id_deploy"
+          chmod 0600 "${SSH_DIR}/id_deploy"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "${SSH_DIR}/known_hosts"
+          chmod 0644 "${SSH_DIR}/known_hosts"
+
+      - name: Sync static site files
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          SSH_OPTS="-i ${SSH_DIR}/id_deploy -o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          rsync -avz --delete \
+            --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
+            -e "ssh ${SSH_OPTS}" \
+            site/ "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/ph16-minecraft-web/"
+
+      - name: Install and reload nginx config
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          SSH_OPTS="-i ${SSH_DIR}/id_deploy -o UserKnownHostsFile=${SSH_DIR}/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          REMOTE_TMP="$(ssh ${SSH_OPTS} "${DEPLOY_USER}@${DEPLOY_HOST}" "mktemp /tmp/minecraft.ph16.tv.conf.XXXXXX")"
+          scp ${SSH_OPTS} nginx/minecraft.ph16.tv.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}"
+          ssh ${SSH_OPTS} "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo /usr/local/sbin/install-site-nginx.sh '${REMOTE_TMP}'"
+
+      - name: Verify live site on ph16-mc-web
+        run: |
+          set -euo pipefail
+          curl -fsS "http://${DEPLOY_HOST}/" | grep -q "PH16 Minecraft Server"
+          ! curl -fsS "http://${DEPLOY_HOST}/" | grep -qi "pebblehost"
+          curl -fsS -o /dev/null -w "%{http_code}\n" "http://${DEPLOY_HOST}/api/server-version" | grep -q "^200$"
+
+      - name: Cleanup SSH material
+        if: always()
+        run: rm -rf "${RUNNER_TEMP}/ssh"
