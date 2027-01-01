@@ -14,6 +14,11 @@ TARGET="/etc/nginx/sites-available/minecraft.ph16.tv.conf"
 ENABLED="/etc/nginx/sites-enabled/minecraft.ph16.tv.conf"
 BACKUP=""
 
+if [[ "$STAGED" != /tmp/minecraft.ph16.tv.conf.* || "$STAGED" == *".."* ]]; then
+    echo "Refusing unexpected staged path: $STAGED" >&2
+    exit 1
+fi
+
 if [[ ! -f "$STAGED" || -L "$STAGED" ]]; then
     echo "Staged config must be a regular file: $STAGED" >&2
     exit 1

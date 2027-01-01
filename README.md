@@ -4,7 +4,7 @@ Static webpage and nginx configuration for the [PH16 Productions](https://ph16.t
 
 ## Architecture
 
-* **Static site (`site/`):** Served by `nginx` inside the dedicated `ph16-mc-web` LXC container (`ph16-mc-web.local.englard.net`, Proxmox CT 131).
+* **Static site (`site/`):** Served by `nginx` inside the dedicated `ph16-mc-web` LXC container (`ph16-mc-web.local.englard.net`, Proxmox CT 131, provisioned via Community-Scripts Debian 13). Listens on HTTP `:80` (for `npmplus` forwarding) and local HTTPS `:443` using the `*.local.englard.net` certificate pushed by `cert-pusher` (`/etc/ssl/local-englard/`).
 * **Minecraft server API & Discord OAuth (`nginx/minecraft.ph16.tv.conf`):**
   * `/api/*` (`server-version`, `difficulty/world`, `player-cap`) and `/discord/*` (`PH16-Discord` OAuth callback) are reverse-proxied to `http://crafty.local.englard.net:8085` (served by [`tv.ph16.papermchttpserver`](https://github.com/PH16-Productions/tv.ph16.papermchttpserver) and [`tv.ph16.mcdiscord`](https://github.com/PH16-Productions/tv.ph16.mcdiscord)).
   * Short proxy timeouts keep the static webpage responsive even while PaperMC is restarting.
