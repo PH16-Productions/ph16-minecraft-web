@@ -30,6 +30,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Build static site
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
       - name: Configure SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -64,7 +76,7 @@ jobs:
           rsync -avz --delete \
             --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
             -e "ssh -F ${SSH_DIR}/config" \
-            site/ "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/ph16-minecraft-web/"
+            dist/ "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/ph16-minecraft-web/"
 
       - name: Install and reload nginx config
         run: |
