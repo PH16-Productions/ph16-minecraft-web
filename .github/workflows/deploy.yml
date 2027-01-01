@@ -66,6 +66,7 @@ jobs:
           set -euo pipefail
           curl -fsS "http://${DEPLOY_HOST}/" | grep -q "PH16 Minecraft Server"
           ! curl -fsS "http://${DEPLOY_HOST}/" | grep -qi "pebblehost"
+          curl -fsS "https://${DEPLOY_HOST}/" | grep -q "PH16 Minecraft Server"
           curl -fsS -o /dev/null -w "%{http_code}\n" "http://${DEPLOY_HOST}/api/server-version" | grep -q "^200$"
 
       - name: Cleanup SSH material
