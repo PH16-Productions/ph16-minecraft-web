@@ -107,6 +107,8 @@ jobs:
 
           HTTP_BODY="$(curl "${CURL_OPTS[@]}" "http://${DEPLOY_HOST}/")"
           grep -Fq "PH16 Minecraft Server" <<< "$HTTP_BODY"
+          grep -Fq 'property="og:image" content="https://minecraft.ph16.tv/og-image.png"' <<< "$HTTP_BODY"
+          grep -Fq 'name="twitter:card" content="summary_large_image"' <<< "$HTTP_BODY"
           if grep -Fqi "pebblehost" <<< "$HTTP_BODY"; then
             echo "Unexpected legacy pebblehost reference found in HTTP response." >&2
             exit 1
@@ -114,6 +116,14 @@ jobs:
 
           HTTPS_BODY="$(curl "${CURL_OPTS[@]}" "https://${DEPLOY_HOST}/")"
           grep -Fq "PH16 Minecraft Server" <<< "$HTTPS_BODY"
+
+          for asset in /og-image.png /og-map.png /icon-192.png /apple-touch-icon.png /map-manifest.webmanifest /map-brand.css /map-brand.js; do
+            ASSET_STATUS="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w "%{http_code}" "http://${DEPLOY_HOST}${asset}")"
+            if [[ "$ASSET_STATUS" != "200" ]]; then
+              echo "Expected HTTP 200 for ${asset}, got: ${ASSET_STATUS}" >&2
+              exit 1
+            fi
+          done
 
           API_STATUS="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w "%{http_code}" "http://${DEPLOY_HOST}/api/server-version")"
           case "$API_STATUS" in
@@ -129,19 +139,21 @@ jobs:
               ;;
           esac
 
-          MAP_REDIRECT="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w "%{http_code}" "http://${DEPLOY_HOST}/map")"
-          if [[ "$MAP_REDIRECT" != "301" ]]; then
-            echo "Expected HTTP 301 for /map redirect, got: ${MAP_REDIRECT}" >&2
-            exit 1
-          fi
+          MAP_REDIRECT_HEADERS="$(curl -sSI --connect-timeout 5 --max-time 15 "http://${DEPLOY_HOST}/map")"
+          grep -Eq "^HTTP/[0-9.]+ 301" <<< "$MAP_REDIRECT_HEADERS"
+          grep -Eqi "^location: /map/\r?$" <<< "$MAP_REDIRECT_HEADERS"
 
           MAP_OFFLINE_BODY="$(curl "${CURL_OPTS[@]}" "http://${DEPLOY_HOST}/map-offline.html")"
           grep -Fq "Live Map Temporarily Unavailable" <<< "$MAP_OFFLINE_BODY"
 
-          MAP_STATUS="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w "%{http_code}" "http://${DEPLOY_HOST}/map/")"
+          MAP_BODY_FILE="${RUNNER_TEMP}/map_body.html"
+          MAP_STATUS="$(curl -sS --connect-timeout 5 --max-time 15 -o "$MAP_BODY_FILE" -w "%{http_code}" "http://${DEPLOY_HOST}/map/")"
           case "$MAP_STATUS" in
             200)
               echo "Live map health check OK (HTTP 200)."
+              grep -Fq "<title>PH16 Minecraft Live Map</title>" "$MAP_BODY_FILE"
+              grep -Fq 'property="og:image" content="https://minecraft.ph16.tv/og-map.png"' "$MAP_BODY_FILE"
+              grep -Fq 'href="/map-brand.css"' "$MAP_BODY_FILE"
               ;;
             502|503|504)
               echo "::warning::/map/ returned HTTP ${MAP_STATUS} (PaperMC/BlueMap may be restarting); static site deploy succeeded."
@@ -151,6 +163,7 @@ jobs:
               exit 1
               ;;
           esac
+          rm -f "$MAP_BODY_FILE"
 
       - name: Cleanup SSH material
         if: always()

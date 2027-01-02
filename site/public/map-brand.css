@@ -1,0 +1,105 @@
+/* PH16 Productions theme overrides for BlueMap (preserves dark/light/contrast switcher). */
+:root,
+:root .theme-dark {
+  font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --theme-bg: #1f1f1f;
+  --theme-bg-hover: #2c2c2e;
+  --theme-bg-light: #3e3e42;
+  --theme-fg: #f2f1f4;
+  --theme-fg-light: #bfbdc1;
+  --theme-switch-button-on: #db5461;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --theme-switch-button-on: #db5461;
+  }
+}
+
+:root .theme-light {
+  font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --theme-switch-button-on: #db5461;
+}
+
+:root .theme-contrast {
+  font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --theme-switch-button-on: #db5461;
+}
+
+#app a {
+  color: #3d9991;
+}
+
+#app .side-menu > .title {
+  color: #db5461;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* PH16 return pill positioned at bottom-left, clear of top control-bar and bottom-right zoom controls. */
+.ph16-back-link {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: rgba(31, 31, 31, 0.92);
+  border: 1px solid rgba(219, 84, 97, 0.65);
+  color: #bfbdc1;
+  font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ph16-back-link:hover,
+.ph16-back-link:focus-visible {
+  background: #1f1f1f;
+  color: #ffffff;
+  border-color: #db5461;
+  outline: none;
+}
+
+.ph16-back-link img {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  display: block;
+}
+
+/* Adapt return pill when BlueMap's light theme is active. */
+body:has(.theme-light) .ph16-back-link {
+  background: rgba(238, 238, 238, 0.94);
+  border-color: rgba(219, 84, 97, 0.8);
+  color: #1f1f1f;
+}
+
+body:has(.theme-light) .ph16-back-link:hover,
+body:has(.theme-light) .ph16-back-link:focus-visible {
+  background: #ffffff;
+  color: #000000;
+  border-color: #db5461;
+}
+
+/* Avoid mobile free-flight touch joystick at bottom-left when active. */
+body:has(#ff-mobile-controls) .ph16-back-link {
+  bottom: auto;
+  top: 44px;
+}
+
+@media only screen and (max-width: 640px) {
+  .ph16-back-link {
+    bottom: 10px;
+    left: 10px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
