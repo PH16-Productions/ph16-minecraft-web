@@ -139,9 +139,9 @@ jobs:
               ;;
           esac
 
-          MAP_REDIRECT_HEADERS="$(curl -sSI --connect-timeout 5 --max-time 15 "http://${DEPLOY_HOST}/map")"
+          MAP_REDIRECT_HEADERS="$(curl -sSI --connect-timeout 5 --max-time 15 "http://${DEPLOY_HOST}/map" | tr -d '\r')"
           grep -Eq "^HTTP/[0-9.]+ 301" <<< "$MAP_REDIRECT_HEADERS"
-          grep -Eqi "^location: /map/\r?$" <<< "$MAP_REDIRECT_HEADERS"
+          grep -Eqi "^location: /map/$" <<< "$MAP_REDIRECT_HEADERS"
 
           MAP_OFFLINE_BODY="$(curl "${CURL_OPTS[@]}" "http://${DEPLOY_HOST}/map-offline.html")"
           grep -Fq "Live Map Temporarily Unavailable" <<< "$MAP_OFFLINE_BODY"

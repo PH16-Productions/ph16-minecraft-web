@@ -38,10 +38,14 @@
 }
 
 /* PH16 return pill positioned at bottom-left, clear of top control-bar and bottom-right zoom controls. */
-.ph16-back-link {
+.ph16-map-back-link {
   position: fixed;
+  top: auto;
+  right: auto;
   bottom: 12px;
   left: 12px;
+  width: auto;
+  height: auto;
   z-index: 1000;
   display: inline-flex;
   align-items: center;
@@ -60,15 +64,15 @@
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.ph16-back-link:hover,
-.ph16-back-link:focus-visible {
+.ph16-map-back-link:hover,
+.ph16-map-back-link:focus-visible {
   background: #1f1f1f;
   color: #ffffff;
   border-color: #db5461;
   outline: none;
 }
 
-.ph16-back-link img {
+.ph16-map-back-link img {
   width: 18px;
   height: 18px;
   border-radius: 3px;
@@ -76,27 +80,27 @@
 }
 
 /* Adapt return pill when BlueMap's light theme is active. */
-body:has(.theme-light) .ph16-back-link {
+body:has(.theme-light) .ph16-map-back-link {
   background: rgba(238, 238, 238, 0.94);
   border-color: rgba(219, 84, 97, 0.8);
   color: #1f1f1f;
 }
 
-body:has(.theme-light) .ph16-back-link:hover,
-body:has(.theme-light) .ph16-back-link:focus-visible {
+body:has(.theme-light) .ph16-map-back-link:hover,
+body:has(.theme-light) .ph16-map-back-link:focus-visible {
   background: #ffffff;
   color: #000000;
   border-color: #db5461;
 }
 
 /* Avoid mobile free-flight touch joystick at bottom-left when active. */
-body:has(#ff-mobile-controls) .ph16-back-link {
+body:has(#ff-mobile-controls) .ph16-map-back-link {
   bottom: auto;
   top: 44px;
 }
 
 @media only screen and (max-width: 640px) {
-  .ph16-back-link {
+  .ph16-map-back-link {
     bottom: 10px;
     left: 10px;
     padding: 6px 10px;

@@ -1,5 +1,5 @@
 (() => {
-  const LINK_CLASS = 'ph16-back-link';
+  const LINK_CLASS = 'ph16-map-back-link';
 
   function mountBackLink() {
     if (document.querySelector('.' + LINK_CLASS)) {
