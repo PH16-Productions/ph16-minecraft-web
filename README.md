@@ -5,8 +5,9 @@ Static webpage and nginx configuration for the [PH16 Productions](https://ph16.t
 ## Architecture
 
 * **Static site (`site/` -> `dist/`):** Built with Vite (TypeScript, self-hosted `@fontsource` WOFF2 fonts, and bundled `three` for desktop WebGL) and served by `nginx` inside the dedicated `ph16-mc-web` LXC container (`ph16-mc-web.local.englard.net`, Proxmox CT 131, provisioned via Community-Scripts Debian 13). Listens on HTTP `:80` (for `npmplus` forwarding) and local HTTPS `:443` using the `*.local.englard.net` certificate pushed by `cert-pusher` (`/etc/ssl/local-englard/`).
-* **Minecraft server API & Discord OAuth (`nginx/minecraft.ph16.tv.conf`):**
+* **Minecraft server API, Live Map & Discord OAuth (`nginx/minecraft.ph16.tv.conf`):**
   * `/api/*` (`server-version`, `difficulty/world`, `player-cap`) and `/discord/*` (`PH16-Discord` OAuth callback) are reverse-proxied to `http://crafty.local.englard.net:8085` (served by [`tv.ph16.papermchttpserver`](https://github.com/PH16-Productions/tv.ph16.papermchttpserver) and [`tv.ph16.mcdiscord`](https://github.com/PH16-Productions/tv.ph16.mcdiscord)).
+  * `/map/` is reverse-proxied to `http://crafty.local.englard.net:8100` (served by [BlueMap](https://bluemap.bluecolored.de/)), with unbuffered SSE streaming for `/map/maps/*/live/*` and a static PH16-branded `/map-offline.html` fallback when PaperMC is restarting.
   * Short proxy timeouts keep the static webpage responsive even while PaperMC is restarting.
   * Unrecognized `Host` headers / SNI are rejected (`444` / `ssl_reject_handshake`), and `X-Forwarded-For` / `X-Forwarded-Proto` are trusted only from `npmplus` (`192.168.1.109`).
 * **External TLS & Ingress:** `npmplus` (`npmplus.local.englard.net`, `192.168.1.109`) terminates TLS for `minecraft.ph16.tv` and forwards HTTP traffic to `ph16-mc-web.local.englard.net:80`.
